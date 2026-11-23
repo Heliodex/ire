@@ -2,7 +2,7 @@ module ire
 
 go 1.27.1
 
-require github.com/heliodex/better-deploy/wt/packages/v2 v2.0.2
+require github.com/heliodex/better-deploy/wt/packages/v2 v2.0.3
 
 require (
 	dario.cat/mergo v1.0.2 // indirect
