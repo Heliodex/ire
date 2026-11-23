@@ -35,5 +35,6 @@
 		}
 	],
 	"server_pages": ["/"],
-	"server_paths": ["/auth"]
+	"server_paths": ["/auth"],
+	"build_native": "CGO_ENABLED=0 go build -tags wt_native -trimpath -o main ."
 }

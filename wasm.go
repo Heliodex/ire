@@ -1,5 +1,3 @@
-//go:build wasip1
-
 package main
 
 import (
@@ -48,7 +46,7 @@ func loadConfig() config {
 	}
 }
 
-// init is the only wasm-specific wiring: storage, the review routes, the outbound client and the wasi:http export.
+// init wires storage, the review routes and the outbound client for either backend; the SDK provides the transport and entry point.
 func init() {
 	store, storeErr := storage.New(wasihttp.NewClient())
 

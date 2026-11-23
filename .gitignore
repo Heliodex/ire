@@ -12,3 +12,5 @@ artefact.json
 .wt-build.json
 .wt-contract-*.ts
 /review.tar.gz
+
+/main
