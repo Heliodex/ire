@@ -111,20 +111,14 @@ func (a *ireApp) logAuthProblem(stage string, err error) {
 	app.Warnf("hca %s: %v", stage, err)
 }
 
-// memberByEmail finds an active programme membership for an email.
-func (a *ireApp) memberByEmail(ctx context.Context, email string) (reviewer, bool, error) {
+// scanReviewer reads a membership row and decodes its role permissions.
+func scanReviewer(row *storage.Row) (reviewer, bool, error) {
 	var (
 		person reviewer
 		permissions string
 	)
 
-	if err := a.store.QueryRow(ctx, `select u.id, u.email, coalesce(u.name, ''), coalesce(u.avatar_url, ''), m.role, m.program_id, coalesce(rd.permissions, '[]')
-		from user u
-		join membership m on m.user_id = u.id
-		join program p on p.id = m.program_id
-		left join role_definition rd on rd.program_id = m.program_id and rd.name = m.role
-		where lower(u.email) = ? and m.active = 1 and p.active = 1
-		order by p.name limit 1`, email).Scan(&person.ID, &person.Email, &person.Name, &person.AvatarURL, &person.Role, &person.ProgramID, &permissions); err != nil {
+	if err := row.Scan(&person.ID, &person.Email, &person.Name, &person.AvatarURL, &person.Role, &person.ProgramID, &permissions); err != nil {
 		if errors.Is(err, storage.ErrNoRows) {
 			return reviewer{}, false, nil
 		}
@@ -135,6 +129,17 @@ func (a *ireApp) memberByEmail(ctx context.Context, email string) (reviewer, boo
 	person.Permissions = unmarshalStrings(permissions)
 
 	return person, true, nil
+}
+
+// memberByEmail finds an active programme membership for an email.
+func (a *ireApp) memberByEmail(ctx context.Context, email string) (reviewer, bool, error) {
+	return scanReviewer(a.store.QueryRow(ctx, `select u.id, u.email, coalesce(u.name, ''), coalesce(u.avatar_url, ''), m.role, m.program_id, coalesce(rd.permissions, '[]')
+		from user u
+		join membership m on m.user_id = u.id
+		join program p on p.id = m.program_id
+		left join role_definition rd on rd.program_id = m.program_id and rd.name = m.role
+		where lower(u.email) = ? and m.active = 1 and p.active = 1
+		order by p.name limit 1`, email))
 }
 
 // bootstrapMember creates the configured bootstrap account and its programme membership once.
@@ -191,29 +196,14 @@ func (a *ireApp) memberBySubject(ctx context.Context, subject string) (reviewer,
 		return reviewer{}, false, nil
 	}
 
-	var (
-		person reviewer
-		permissions string
-	)
-
-	if err := a.store.QueryRow(ctx, `select u.id, u.email, coalesce(u.name, ''), coalesce(u.avatar_url, ''), m.role, m.program_id, coalesce(rd.permissions, '[]')
+	return scanReviewer(a.store.QueryRow(ctx, `select u.id, u.email, coalesce(u.name, ''), coalesce(u.avatar_url, ''), m.role, m.program_id, coalesce(rd.permissions, '[]')
 		from user_identity i
 		join user u on u.id = i.user_id
 		join membership m on m.user_id = u.id
 		join program p on p.id = m.program_id
 		left join role_definition rd on rd.program_id = m.program_id and rd.name = m.role
 		where i.provider = 'hca' and i.subject = ? and m.active = 1 and p.active = 1
-		order by p.name limit 1`, subject).Scan(&person.ID, &person.Email, &person.Name, &person.AvatarURL, &person.Role, &person.ProgramID, &permissions); err != nil {
-		if errors.Is(err, storage.ErrNoRows) {
-			return reviewer{}, false, nil
-		}
-
-		return reviewer{}, false, err
-	}
-
-	person.Permissions = unmarshalStrings(permissions)
-
-	return person, true, nil
+		order by p.name limit 1`, subject))
 }
 
 // oauthClient builds a client for one flow. The package caches discovery and keys for the request.
