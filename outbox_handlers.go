@@ -10,7 +10,8 @@ import (
 
 // handleFakeDeliveries lists what the prototype's in-process receiver accepted, with the signature it verified.
 func (a *ireApp) handleFakeDeliveries(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.currentReviewer(w, r); !ok {
+	person, ok := a.currentReviewer(w, r)
+	if !ok {
 		return
 	}
 
@@ -33,6 +34,11 @@ func (a *ireApp) handleFakeDeliveries(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(&item.ID, &item.DeliveryID, &item.Event, &item.Timestamp, &item.Body, &item.Signature, &item.Verified, &item.ReceivedAt); err != nil {
 			writeStorage(w, err)
 			return
+		}
+
+		if !person.Has(permViewPII) {
+			item.Body = *redactOutboxPayload(item.Body)
+			item.Signature = "redacted"
 		}
 
 		response.Deliveries = append(response.Deliveries, item)

@@ -417,6 +417,20 @@ func TestCleanApprovalDeliversSignedPayload(t *testing.T) {
 		t.Error("receiver did not verify the signature")
 	}
 
+	if delivery.Signature != "redacted" || strings.Contains(delivery.Body, "c6h@example.com") || !strings.Contains(delivery.Body, "c***@example.com") {
+		t.Errorf("reviewer received unredacted delivery data: %+v", delivery)
+	}
+
+	organiser := login(t, application, "organiser@example.com")
+
+	receivedRecorder = do(t, application, http.MethodGet, "/api/v1/dev/outbox/received", nil, organiser, nil)
+	if receivedRecorder.Code != http.StatusOK {
+		t.Fatalf("organiser received = %d: %s", receivedRecorder.Code, receivedRecorder.Body.String())
+	}
+
+	received = decode[contract.FakeDeliveriesResponse](t, receivedRecorder)
+
+	delivery = received.Deliveries[0]
 	if want := hmacHex("test-outbound", []byte(delivery.Timestamp+"."+delivery.DeliveryID+"."+delivery.Body)); want != delivery.Signature {
 		t.Errorf("signature = %q, want %q", delivery.Signature, want)
 	}
