@@ -94,6 +94,61 @@ func (a *ireApp) loadJournalEntry(ctx context.Context, submissionID, entryID str
 	return item, nil
 }
 
+// persistJournalReview records the adjustment, updated submission total and audit event together.
+func (a *ireApp) persistJournalReview(ctx context.Context, ship submissionRow, person reviewer, entry contract.JournalEntry, request contract.JournalReviewRequest, reason string, total int) error {
+	now := a.nowText()
+	note := request.ReviewerNote
+
+	_, err := a.store.Transaction(ctx, storage.TransactionStatement{
+		SQL: `update journal_entry set approved_seconds = ?, reviewer_note = ?, deflation_reason = ? where id = ? and submission_id = ?`,
+		Args: []any{request.ApprovedSeconds, nullString(note), nullString(reason), entry.ID, ship.ID},
+	}, storage.TransactionStatement{
+		SQL: `update submission set hours_approved_seconds = ?, updated_at = ? where id = ?`,
+		Args: []any{total, now, ship.ID},
+	}, storage.TransactionStatement{
+		SQL: `insert into submission_event (id, submission_id, kind, actor_id, actor_email, data, created_at)
+				values (?, ?, 'journal_adjusted', ?, ?, ?, ?)`,
+		Args: []any{
+			newID("evt"),
+			ship.ID,
+			person.ID,
+			person.Email,
+			marshalMap(map[string]any{
+				"approvedSeconds": request.ApprovedSeconds,
+				"deflationReason": reason,
+				"entry": entry.ID,
+				"reviewerNote": note,
+			}),
+			now,
+		},
+	}, storage.TransactionStatement{
+		SQL: `insert into audit_log (id, program_id, actor_id, actor_email, action, target_type, target_id, before_json, after_json, created_at)
+				values (?, ?, ?, ?, 'journal.adjust', 'submission', ?, ?, ?, ?)`,
+		Args: []any{
+			newID("aud"),
+			ship.ProgramID,
+			person.ID,
+			person.Email,
+			ship.ID,
+			marshalMap(map[string]any{
+				"approvedSeconds": entry.ApprovedSeconds,
+				"deflationReason": entry.DeflationReason,
+				"entry": entry.ID,
+				"reviewerNote": entry.ReviewerNote,
+			}),
+			marshalMap(map[string]any{
+				"approvedSeconds": request.ApprovedSeconds,
+				"deflationReason": reason,
+				"entry": entry.ID,
+				"reviewerNote": note,
+			}),
+			now,
+		},
+	})
+
+	return err
+}
+
 // handleJournalReview records a reviewer's approved time and deflation note for one journal entry.
 func (a *ireApp) handleJournalReview(w http.ResponseWriter, r *http.Request) {
 	person, ok := a.requireReviewerWrite(w, r)
@@ -155,61 +210,13 @@ func (a *ireApp) handleJournalReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	now := a.nowText()
-	note := request.ReviewerNote
-
-	if _, err := a.store.Transaction(r.Context(), storage.TransactionStatement{
-		SQL: `update journal_entry set approved_seconds = ?, reviewer_note = ?, deflation_reason = ? where id = ? and submission_id = ?`,
-		Args: []any{request.ApprovedSeconds, nullString(note), nullString(reason), entry.ID, ship.ID},
-	}, storage.TransactionStatement{
-		SQL: `update submission set hours_approved_seconds = ?, updated_at = ? where id = ?`,
-		Args: []any{total, now, ship.ID},
-	}, storage.TransactionStatement{
-		SQL: `insert into submission_event (id, submission_id, kind, actor_id, actor_email, data, created_at)
-				values (?, ?, 'journal_adjusted', ?, ?, ?, ?)`,
-		Args: []any{
-			newID("evt"),
-			ship.ID,
-			person.ID,
-			person.Email,
-			marshalMap(map[string]any{
-				"approvedSeconds": request.ApprovedSeconds,
-				"deflationReason": reason,
-				"entry": entry.ID,
-				"reviewerNote": note,
-			}),
-			now,
-		},
-	}, storage.TransactionStatement{
-		SQL: `insert into audit_log (id, program_id, actor_id, actor_email, action, target_type, target_id, before_json, after_json, created_at)
-				values (?, ?, ?, ?, 'journal.adjust', 'submission', ?, ?, ?, ?)`,
-		Args: []any{
-			newID("aud"),
-			ship.ProgramID,
-			person.ID,
-			person.Email,
-			ship.ID,
-			marshalMap(map[string]any{
-				"approvedSeconds": entry.ApprovedSeconds,
-				"deflationReason": entry.DeflationReason,
-				"entry": entry.ID,
-				"reviewerNote": entry.ReviewerNote,
-			}),
-			marshalMap(map[string]any{
-				"approvedSeconds": request.ApprovedSeconds,
-				"deflationReason": reason,
-				"entry": entry.ID,
-				"reviewerNote": note,
-			}),
-			now,
-		},
-	}); err != nil {
+	if err := a.persistJournalReview(r.Context(), ship, person, entry, request, reason, total); err != nil {
 		writeStorage(w, err)
 		return
 	}
 
 	entry.ApprovedSeconds = &request.ApprovedSeconds
-	entry.ReviewerNote = optionalText(note)
+	entry.ReviewerNote = optionalText(request.ReviewerNote)
 	entry.DeflationReason = optionalText(reason)
 
 	app.WriteJSON(w, http.StatusOK, contract.JournalAdjustment{
