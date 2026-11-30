@@ -5,79 +5,8 @@ import (
 	"ire/contract"
 )
 
-// reviewBundle assembles the seven indexed reads behind the review screen.
-//
-//nolint:funlen // The payload is one mapping of the ship and its evidence.
-func (a *ireApp) reviewBundle(ctx context.Context, ship submissionRow, person reviewer) (contract.ReviewBundle, error) {
-	checks, err := a.latestChecks(ctx, ship.ID, ship.Version)
-	if err != nil {
-		return contract.ReviewBundle{}, err
-	}
-
-	journals, err := a.loadJournals(ctx, ship.ID)
-	if err != nil {
-		return contract.ReviewBundle{}, err
-	}
-
-	adjustments, err := a.loadAdjustments(ctx, ship.ID)
-	if err != nil {
-		return contract.ReviewBundle{}, err
-	}
-
-	notes, err := a.loadNotes(ctx, ship)
-	if err != nil {
-		return contract.ReviewBundle{}, err
-	}
-
-	bom, err := a.loadBom(ctx, ship.ID)
-	if err != nil {
-		return contract.ReviewBundle{}, err
-	}
-
-	reviews, err := a.loadReviews(ctx, ship.ID)
-	if err != nil {
-		return contract.ReviewBundle{}, err
-	}
-
-	findings, err := a.loadFindings(ctx, ship.ProgramID, ship.ExternalID)
-	if err != nil {
-		return contract.ReviewBundle{}, err
-	}
-
-	stationDefs, stationAnswers, stationStates, currentStation, err := a.stationProgress(ctx, ship, findings)
-	if err != nil {
-		return contract.ReviewBundle{}, err
-	}
-
-	events, err := a.loadEvents(ctx, ship.ID)
-	if err != nil {
-		return contract.ReviewBundle{}, err
-	}
-
-	snapshot, hasEvidence, err := a.loadEvidence(ctx, ship.ID, ship.Version)
-	if err != nil {
-		return contract.ReviewBundle{}, err
-	}
-
-	run, hasRun, err := a.loadCheckRun(ctx, ship.ID, ship.Version)
-	if err != nil {
-		return contract.ReviewBundle{}, err
-	}
-
-	var checkRun *contract.CheckRun
-
-	if hasRun {
-		checkRun = &run
-	}
-
-	var evidence *contract.Evidence
-
-	if hasEvidence {
-		evidence = &snapshot
-	}
-
-	policy := a.policyFor(ctx, ship.ProgramID)
-	claim := a.claimFor(ctx, ship.ID, person)
+// reviewSubmission converts the stored ship row into its API representation.
+func reviewSubmission(ship submissionRow) contract.Submission {
 	submission := contract.Submission{
 		ExternalID: ship.ExternalID,
 		HoursClaimedSeconds: ship.HoursClaimed,
@@ -153,6 +82,82 @@ func (a *ireApp) reviewBundle(ctx context.Context, ship submissionRow, person re
 	if ship.DecidedAt != "" {
 		submission.DecidedAt = &ship.DecidedAt
 	}
+
+	return submission
+}
+
+// reviewBundle assembles the indexed reads behind the review screen.
+func (a *ireApp) reviewBundle(ctx context.Context, ship submissionRow, person reviewer) (contract.ReviewBundle, error) {
+	checks, err := a.latestChecks(ctx, ship.ID, ship.Version)
+	if err != nil {
+		return contract.ReviewBundle{}, err
+	}
+
+	journals, err := a.loadJournals(ctx, ship.ID)
+	if err != nil {
+		return contract.ReviewBundle{}, err
+	}
+
+	adjustments, err := a.loadAdjustments(ctx, ship.ID)
+	if err != nil {
+		return contract.ReviewBundle{}, err
+	}
+
+	notes, err := a.loadNotes(ctx, ship)
+	if err != nil {
+		return contract.ReviewBundle{}, err
+	}
+
+	bom, err := a.loadBom(ctx, ship.ID)
+	if err != nil {
+		return contract.ReviewBundle{}, err
+	}
+
+	reviews, err := a.loadReviews(ctx, ship.ID)
+	if err != nil {
+		return contract.ReviewBundle{}, err
+	}
+
+	findings, err := a.loadFindings(ctx, ship.ProgramID, ship.ExternalID)
+	if err != nil {
+		return contract.ReviewBundle{}, err
+	}
+
+	stationDefs, stationAnswers, stationStates, currentStation, err := a.stationProgress(ctx, ship, findings)
+	if err != nil {
+		return contract.ReviewBundle{}, err
+	}
+
+	events, err := a.loadEvents(ctx, ship.ID)
+	if err != nil {
+		return contract.ReviewBundle{}, err
+	}
+
+	snapshot, hasEvidence, err := a.loadEvidence(ctx, ship.ID, ship.Version)
+	if err != nil {
+		return contract.ReviewBundle{}, err
+	}
+
+	run, hasRun, err := a.loadCheckRun(ctx, ship.ID, ship.Version)
+	if err != nil {
+		return contract.ReviewBundle{}, err
+	}
+
+	var checkRun *contract.CheckRun
+
+	if hasRun {
+		checkRun = &run
+	}
+
+	var evidence *contract.Evidence
+
+	if hasEvidence {
+		evidence = &snapshot
+	}
+
+	policy := a.policyFor(ctx, ship.ProgramID)
+	claim := a.claimFor(ctx, ship.ID, person)
+	submission := reviewSubmission(ship)
 
 	resubmission, err := a.resubmissionDiff(ctx, ship, evidence, journals)
 	if err != nil {
