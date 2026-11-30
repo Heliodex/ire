@@ -174,7 +174,7 @@ func (a *ireApp) programFor(w http.ResponseWriter, r *http.Request) (programRow,
 			return programRow{}, false
 		}
 
-		app.WriteError(w, http.StatusInternalServerError, err.Error())
+		writeStorage(w, err)
 
 		return programRow{}, false
 	}
@@ -430,7 +430,8 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// writeStorage writes a storage failure as a 500 without leaking SQL.
+// writeStorage logs a storage failure and returns a generic 500 to the client.
 func writeStorage(w http.ResponseWriter, err error) {
-	app.WriteError(w, http.StatusInternalServerError, err.Error())
+	app.Errorf("storage operation: %v", err)
+	app.WriteError(w, http.StatusInternalServerError, "internal server error")
 }
