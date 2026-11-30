@@ -142,6 +142,53 @@ func validHTTPSURL(value string) bool {
 	return parsed.Scheme == "https" && parsed.Host != ""
 }
 
+// payloadCheckEvidence contains counts derived once from the ingest payload.
+type payloadCheckEvidence struct {
+	images int
+	shortEntries, wordless, clips, clipLinks, coveredSeconds, journalTime int
+	invalidClips []string
+}
+
+// collectPayloadCheckEvidence summarizes journal media, text and timelapse data.
+func collectPayloadCheckEvidence(request contract.IngestRequest) payloadCheckEvidence {
+	var evidence payloadCheckEvidence
+
+	if request.ThumbnailURL != nil && strings.TrimSpace(*request.ThumbnailURL) != "" {
+		evidence.images++
+	}
+
+	for _, entry := range request.Journals {
+		evidence.images += len(entry.Media)
+		evidence.journalTime += journalSeconds(entry)
+
+		if words := len(strings.Fields(entry.Text)); words < 15 && (len(entry.Timelapses) > 0 || len(entry.Media) > 0) {
+			evidence.wordless++
+		}
+
+		for _, clip := range entry.Timelapses {
+			evidence.clips++
+
+			if clip.CoveredSeconds != nil {
+				evidence.coveredSeconds += max(*clip.CoveredSeconds, 0)
+			}
+
+			if clip.URL != nil && strings.TrimSpace(*clip.URL) != "" {
+				evidence.clipLinks++
+
+				if !validHTTPSURL(*clip.URL) {
+					evidence.invalidClips = append(evidence.invalidClips, *clip.URL)
+				}
+			}
+		}
+
+		if len(strings.TrimSpace(entry.Text)) < minJournalText {
+			evidence.shortEntries++
+		}
+	}
+
+	return evidence
+}
+
 // localChecks is the prototype's offline check suite. It reads only the payload: no network, no forge token. The fixtures show what the ported checks will report.
 func localChecks(request contract.IngestRequest, now time.Time) []contract.CheckResult {
 	checkedAt := now.Format(timestampFormat)
@@ -165,50 +212,12 @@ func localChecks(request contract.IngestRequest, now time.Time) []contract.Check
 		checks = append(checks, check("repo.description", "Project description", "repo", statusWarn, severityWarn, "Short description", descriptionLength(len(description)), checkedAt))
 	}
 
-	var images int
-
-	if request.ThumbnailURL != nil && strings.TrimSpace(*request.ThumbnailURL) != "" {
-		images++
-	}
-
-	var (
-		shortEntries, wordless, clips, clipLinks, coveredSeconds, journalTime int
-		invalidClips []string
-	)
-
-	for _, entry := range request.Journals {
-		images += len(entry.Media)
-		journalTime += journalSeconds(entry)
-
-		if words := len(strings.Fields(entry.Text)); words < 15 && (len(entry.Timelapses) > 0 || len(entry.Media) > 0) {
-			wordless++
-		}
-
-		for _, clip := range entry.Timelapses {
-			clips++
-
-			if clip.CoveredSeconds != nil {
-				coveredSeconds += max(*clip.CoveredSeconds, 0)
-			}
-
-			if clip.URL != nil && strings.TrimSpace(*clip.URL) != "" {
-				clipLinks++
-
-				if !validHTTPSURL(*clip.URL) {
-					invalidClips = append(invalidClips, *clip.URL)
-				}
-			}
-		}
-
-		if len(strings.TrimSpace(entry.Text)) < minJournalText {
-			shortEntries++
-		}
-	}
+	evidence := collectPayloadCheckEvidence(request)
 
 	switch {
-	case images >= 2:
-		checks = append(checks, check("repo.readme.images", "README images", "repo", statusPass, severityInfo, strconv.Itoa(images)+" images", "The ship carries enough images for a 1st pass.", checkedAt))
-	case images == 1:
+	case evidence.images >= 2:
+		checks = append(checks, check("repo.readme.images", "README images", "repo", statusPass, severityInfo, strconv.Itoa(evidence.images)+" images", "The ship carries enough images for a 1st pass.", checkedAt))
+	case evidence.images == 1:
 		checks = append(checks, check("repo.readme.images", "README images", "repo", statusWarn, severityWarn, "1 image (2 recommended)", "Add a schematic or board render.", checkedAt))
 	default:
 		checks = append(checks, check("repo.readme.images", "README images", "repo", statusWarn, severityWarn, "No images", "The payload carries no cover or journal images.", checkedAt))
@@ -229,8 +238,8 @@ func localChecks(request contract.IngestRequest, now time.Time) []contract.Check
 	switch {
 	case len(request.Journals) == 0:
 		checks = append(checks, check("evidence.journals", "Journal evidence", "evidence", statusFail, severityWarn, "No journal entries", "There is no written evidence to read.", checkedAt))
-	case shortEntries > 0:
-		checks = append(checks, check("evidence.journals", "Journal evidence", "evidence", statusWarn, severityWarn, pluralCount(shortEntries, "short entry", "short entries"), "Some entries lack enough detail to justify their time.", checkedAt))
+	case evidence.shortEntries > 0:
+		checks = append(checks, check("evidence.journals", "Journal evidence", "evidence", statusWarn, severityWarn, pluralCount(evidence.shortEntries, "short entry", "short entries"), "Some entries lack enough detail to justify their time.", checkedAt))
 	default:
 		checks = append(checks, check("evidence.journals", "Journal evidence", "evidence", statusPass, severityInfo, strconv.Itoa(len(request.Journals))+" entries", "Every entry has enough detail for a 1st pass.", checkedAt))
 	}
@@ -247,8 +256,8 @@ func localChecks(request contract.IngestRequest, now time.Time) []contract.Check
 		checks = append(checks, check("evidence.hours", "Claimed hours", "evidence", statusWarn, severityWarn, "No hours claimed", "The maker claimed no time.", checkedAt))
 	}
 
-	checks = append(checks, journalChecks(request.Journals, journalTime, claimed, wordless, checkedAt)...)
-	checks = append(checks, clipChecks(clips, clipLinks, coveredSeconds, claimed, invalidClips, checkedAt)...)
+	checks = append(checks, journalChecks(request.Journals, evidence.journalTime, claimed, evidence.wordless, checkedAt)...)
+	checks = append(checks, clipChecks(evidence.clips, evidence.clipLinks, evidence.coveredSeconds, claimed, evidence.invalidClips, checkedAt)...)
 
 	for i := range checks {
 		checks[i].Source = stringPtr("payload")
