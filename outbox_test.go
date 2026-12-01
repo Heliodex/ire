@@ -11,6 +11,18 @@ import (
 	"time"
 )
 
+// TestTickRejectsPublicProxyRequests keeps the loopback maintenance schedule off the public app route.
+func TestTickRejectsPublicProxyRequests(t *testing.T) {
+	application := newTestApp(t)
+	recorder := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, map[string]string{
+		"X-Forwarded-Host": "ire.k.hackclub.dev",
+	})
+
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("public tick = %d: %s", recorder.Code, recorder.Body.String())
+	}
+}
+
 // TestOutboundDryRun covers a pilot that records deliveries without reaching the receiver.
 func TestOutboundDryRun(t *testing.T) {
 	var calls atomic.Int32

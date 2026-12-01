@@ -48,8 +48,22 @@ func (a *ireApp) deliverDue(ctx context.Context) (int, int, int) {
 	return summary.Delivered, summary.Retried, summary.Failed
 }
 
-// handleTick is driven by app.json's schedule. It sends due deliveries, releases expired claims and clears expired sessions.
+// requireSupervisorSchedule rejects requests that passed through the public host proxy.
+func requireSupervisorSchedule(w http.ResponseWriter, r *http.Request) bool {
+	if _, ok := r.Header[http.CanonicalHeaderKey("X-Forwarded-Host")]; ok {
+		app.WriteError(w, http.StatusForbidden, "scheduled job endpoint is internal")
+		return false
+	}
+
+	return true
+}
+
+// handleTick is driven by app.json's loopback schedule. It sends due deliveries, releases expired claims and clears expired sessions.
 func (a *ireApp) handleTick(w http.ResponseWriter, r *http.Request) {
+	if !requireSupervisorSchedule(w, r) {
+		return
+	}
+
 	now := a.nowText()
 	delivered, retried, failed := a.deliverDue(r.Context())
 
