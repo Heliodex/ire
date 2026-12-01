@@ -116,7 +116,7 @@ func runCheckJob(t *testing.T, application *ireApp, submissionID string) {
 		Version: 1,
 	})
 
-	if run := do(t, application, http.MethodPost, "/jobs/checks", payload, nil, nil); run.Code != http.StatusNoContent {
+	if run := do(t, application, http.MethodPost, "/jobs/checks", payload, nil, jobAuthHeaders()); run.Code != http.StatusNoContent {
 		t.Fatalf("job run = %d: %s", run.Code, run.Body.String())
 	}
 }

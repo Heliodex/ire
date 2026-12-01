@@ -83,7 +83,7 @@ func TestChecksRerun(t *testing.T) {
 
 	payload, _ := json.Marshal(job)
 
-	if executed := do(t, application, http.MethodPost, "/jobs/checks", payload, nil, nil); executed.Code != http.StatusNoContent {
+	if executed := do(t, application, http.MethodPost, "/jobs/checks", payload, nil, jobAuthHeaders()); executed.Code != http.StatusNoContent {
 		t.Fatalf("job run = %d: %s", executed.Code, executed.Body.String())
 	}
 

@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json/v2"
 	"errors"
 	"ire/contract"
 	"net/http"
+	"strings"
 
 	"github.com/heliodex/better-deploy/wt/packages/v2/app"
 	"github.com/heliodex/better-deploy/wt/packages/v2/storage"
@@ -101,6 +103,19 @@ func (a *ireApp) collectRepositoryChecks(ctx context.Context, ship submissionRow
 	return err
 }
 
+// requireJob authenticates an internal supervisor dispatch with the app token.
+func requireJob(w http.ResponseWriter, r *http.Request) bool {
+	expected := app.AppToken()
+	header := strings.TrimSpace(r.Header.Get("Authorization"))
+
+	if !strings.HasPrefix(header, "Bearer ") || expected == "" || subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(header, "Bearer ")), []byte(expected)) != 1 {
+		app.WriteError(w, http.StatusUnauthorized, "invalid supervisor token")
+		return false
+	}
+
+	return true
+}
+
 // enqueueCheckJob adds one idempotent job per submission version.
 func (a *ireApp) enqueueCheckJob(ctx context.Context, submissionID string, version int, idempotencyKey string) error {
 	payload, err := json.Marshal(checkJob{
@@ -115,7 +130,10 @@ func (a *ireApp) enqueueCheckJob(ctx context.Context, submissionID string, versi
 		Path: "/jobs/checks",
 		Method: http.MethodPost,
 		Body: string(payload),
-		Headers: map[string]string{"Content-Type": "application/json"},
+		Headers: map[string]string{
+			"Authorization": "Bearer " + app.AppToken(),
+			"Content-Type": "application/json",
+		},
 		MaxAttempts: 5,
 		IdempotencyKey: idempotencyKey,
 	})
@@ -220,6 +238,10 @@ func (a *ireApp) runRepositoryChecks(ctx context.Context, ship submissionRow) er
 
 // handleJobChecks runs the repository checks the supervisor queued for a checking ship.
 func (a *ireApp) handleJobChecks(w http.ResponseWriter, r *http.Request) {
+	if !requireJob(w, r) {
+		return
+	}
+
 	var job checkJob
 	if !app.ReadJSON(w, r, maxAPIBody, "body", &job) {
 		return

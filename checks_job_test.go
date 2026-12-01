@@ -106,6 +106,27 @@ func TestIngestFallsBackWhenQueueFails(t *testing.T) {
 	}
 }
 
+// TestEnqueueCheckJobIncludesSupervisorToken checks queued handlers receive the app credential.
+func TestEnqueueCheckJobIncludesSupervisorToken(t *testing.T) {
+	application := newTestApp(t)
+
+	var request app.JobRequest
+
+	application.config.Enqueue = func(_ context.Context, job app.JobRequest) (bool, error) {
+		request = job
+
+		return true, nil
+	}
+
+	if err := application.enqueueCheckJob(t.Context(), "sub_fixture_1", 1, "checks:sub_fixture_1:1"); err != nil {
+		t.Fatal(err)
+	}
+
+	if request.Headers["Authorization"] != "Bearer test-app-token" {
+		t.Fatalf("job authorization = %q", request.Headers["Authorization"])
+	}
+}
+
 // TestIngestQueuesRepositoryChecks covers the checking status, the idempotent job and the worker that finishes it.
 func TestIngestQueuesRepositoryChecks(t *testing.T) {
 	github := fakeGitHub(t)
@@ -176,7 +197,7 @@ func TestIngestQueuesRepositoryChecks(t *testing.T) {
 
 	payload, _ := json.Marshal(job)
 
-	if run := do(t, application, http.MethodPost, "/jobs/checks", payload, nil, nil); run.Code != http.StatusNoContent {
+	if run := do(t, application, http.MethodPost, "/jobs/checks", payload, nil, jobAuthHeaders()); run.Code != http.StatusNoContent {
 		t.Fatalf("job run = %d: %s", run.Code, run.Body.String())
 	}
 
@@ -219,7 +240,7 @@ func TestIngestQueuesRepositoryChecks(t *testing.T) {
 	// A retried job for a ship that has already moved on must not write twice.
 	bundleChecks := len(bundle.Checks)
 
-	if rerun := do(t, application, http.MethodPost, "/jobs/checks", payload, nil, nil); rerun.Code != http.StatusNoContent {
+	if rerun := do(t, application, http.MethodPost, "/jobs/checks", payload, nil, jobAuthHeaders()); rerun.Code != http.StatusNoContent {
 		t.Fatalf("second job run = %d: %s", rerun.Code, rerun.Body.String())
 	}
 

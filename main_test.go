@@ -65,6 +65,11 @@ func do(t *testing.T, application *ireApp, method, path string, body []byte, coo
 	return recorder
 }
 
+// jobAuthHeaders supplies the fake supervisor token used by internal job tests.
+func jobAuthHeaders() map[string]string {
+	return map[string]string{"Authorization": "Bearer test-app-token"}
+}
+
 // findCookie returns a named cookie from a response.
 func findCookie(cookies []*http.Cookie, name string) *http.Cookie {
 	for _, cookie := range cookies {
@@ -219,6 +224,7 @@ func relaxReviewJustification(t *testing.T, application *ireApp) {
 // newTestApp builds the prototype over an in-memory storage service with a fixed clock.
 func newTestApp(t *testing.T) *ireApp {
 	t.Helper()
+	t.Setenv("WT_APP_TOKEN", "test-app-token")
 
 	server, err := storage.NewTestServer()
 	if err != nil {

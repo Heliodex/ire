@@ -126,16 +126,20 @@ func TestHeartbeat(t *testing.T) {
 func TestJobChecksBranches(t *testing.T) {
 	application := newTestApp(t)
 
-	if bad := do(t, application, http.MethodPost, "/jobs/checks", []byte(`{"submission_id":"","version":0}`), nil, nil); bad.Code != http.StatusUnprocessableEntity {
+	if unauthorized := do(t, application, http.MethodPost, "/jobs/checks", nil, nil, nil); unauthorized.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated job = %d: %s", unauthorized.Code, unauthorized.Body.String())
+	}
+
+	if bad := do(t, application, http.MethodPost, "/jobs/checks", []byte(`{"submission_id":"","version":0}`), nil, jobAuthHeaders()); bad.Code != http.StatusUnprocessableEntity {
 		t.Errorf("invalid job = %d, want 422", bad.Code)
 	}
 
-	if missing := do(t, application, http.MethodPost, "/jobs/checks", []byte(`{"submission_id":"sub_missing","version":1}`), nil, nil); missing.Code != http.StatusNoContent {
+	if missing := do(t, application, http.MethodPost, "/jobs/checks", []byte(`{"submission_id":"sub_missing","version":1}`), nil, jobAuthHeaders()); missing.Code != http.StatusNoContent {
 		t.Errorf("unknown ship job = %d, want 204", missing.Code)
 	}
 
 	// Fixture ships are not checking, so the job has nothing to write.
-	if stale := do(t, application, http.MethodPost, "/jobs/checks", []byte(`{"submission_id":"sub_fixture_1","version":1}`), nil, nil); stale.Code != http.StatusNoContent {
+	if stale := do(t, application, http.MethodPost, "/jobs/checks", []byte(`{"submission_id":"sub_fixture_1","version":1}`), nil, jobAuthHeaders()); stale.Code != http.StatusNoContent {
 		t.Errorf("stale job = %d, want 204", stale.Code)
 	}
 }
