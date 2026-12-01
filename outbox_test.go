@@ -16,6 +16,7 @@ func TestTickRejectsPublicProxyRequests(t *testing.T) {
 	application := newTestApp(t)
 	recorder := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, map[string]string{
 		"X-Forwarded-Host": "ire.k.hackclub.dev",
+		"X-Wt-Schedule": "tick",
 	})
 
 	if recorder.Code != http.StatusForbidden {
@@ -102,7 +103,7 @@ func TestOutboundFailsPermanentlyOn4xx(t *testing.T) {
 		return base.Add(time.Minute)
 	}
 
-	if tick := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, nil); tick.Code != http.StatusOK {
+	if tick := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, scheduleHeaders()); tick.Code != http.StatusOK {
 		t.Fatalf("tick = %d: %s", tick.Code, tick.Body.String())
 	}
 
@@ -114,7 +115,7 @@ func TestOutboundFailsPermanentlyOn4xx(t *testing.T) {
 		return base.Add(10 * time.Minute)
 	}
 
-	if tick := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, nil); tick.Code != http.StatusOK {
+	if tick := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, scheduleHeaders()); tick.Code != http.StatusOK {
 		t.Fatalf("second tick = %d: %s", tick.Code, tick.Body.String())
 	}
 
@@ -186,7 +187,7 @@ func TestOutboundRetriesAfterReceiverError(t *testing.T) {
 		return base.Add(time.Minute)
 	}
 
-	if tick := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, nil); tick.Code != http.StatusOK {
+	if tick := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, scheduleHeaders()); tick.Code != http.StatusOK {
 		t.Fatalf("tick = %d: %s", tick.Code, tick.Body.String())
 	}
 
@@ -256,7 +257,7 @@ func TestOutboundRetriesOnTransportError(t *testing.T) {
 		return base.Add(10 * time.Minute)
 	}
 
-	if tick := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, nil); tick.Code != http.StatusOK {
+	if tick := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, scheduleHeaders()); tick.Code != http.StatusOK {
 		t.Fatalf("second tick = %d: %s", tick.Code, tick.Body.String())
 	}
 

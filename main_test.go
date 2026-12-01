@@ -70,6 +70,11 @@ func jobAuthHeaders() map[string]string {
 	return map[string]string{"Authorization": "Bearer test-app-token"}
 }
 
+// scheduleHeaders mimics the supervisor's loopback schedule marker.
+func scheduleHeaders() map[string]string {
+	return map[string]string{"X-Wt-Schedule": "tick"}
+}
+
 // findCookie returns a named cookie from a response.
 func findCookie(cookies []*http.Cookie, name string) *http.Cookie {
 	for _, cookie := range cookies {
@@ -1135,7 +1140,7 @@ func TestResubmissionAfterWithdraw(t *testing.T) {
 // TestTickIsQuietWhenNothingIsDue covers the scheduled endpoint.
 func TestTickIsQuietWhenNothingIsDue(t *testing.T) {
 	application := newTestApp(t)
-	recorder := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, nil)
+	recorder := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, scheduleHeaders())
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("tick = %d: %s", recorder.Code, recorder.Body.String())

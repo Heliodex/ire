@@ -50,7 +50,10 @@ func (a *ireApp) deliverDue(ctx context.Context) (int, int, int) {
 
 // requireSupervisorSchedule rejects requests that passed through the public host proxy.
 func requireSupervisorSchedule(w http.ResponseWriter, r *http.Request) bool {
-	if _, ok := r.Header[http.CanonicalHeaderKey("X-Forwarded-Host")]; ok {
+	_, scheduled := r.Header[http.CanonicalHeaderKey("X-Wt-Schedule")]
+	_, proxied := r.Header[http.CanonicalHeaderKey("X-Forwarded-Host")]
+
+	if !scheduled || proxied {
 		app.WriteError(w, http.StatusForbidden, "scheduled job endpoint is internal")
 		return false
 	}

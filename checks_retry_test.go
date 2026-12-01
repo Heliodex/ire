@@ -74,7 +74,7 @@ func newFlakyGitHub(t *testing.T) *flakyGitHub {
 func postTick(t *testing.T, application *ireApp) {
 	t.Helper()
 
-	if recorder := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, nil); recorder.Code != http.StatusOK {
+	if recorder := do(t, application, http.MethodPost, "/jobs/tick", nil, nil, scheduleHeaders()); recorder.Code != http.StatusOK {
 		t.Fatalf("tick = %d: %s", recorder.Code, recorder.Body.String())
 	}
 }
