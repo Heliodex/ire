@@ -22,13 +22,25 @@ import (
 // maxIngestStatements caps one storage transaction below the service limit, so a ship with many journals or BOM lines still ingests.
 const maxIngestStatements = 62
 
-// absInt64 returns the absolute value of v.
-func absInt64(v int64) int64 {
-	if v < 0 {
-		return -v
+// timestampWithinWindow reports whether timestamp is within the allowed skew without overflowing on extreme inputs.
+func timestampWithinWindow(now, timestamp int64) bool {
+	const (
+		window = int64(signatureWindow)
+		minInt64 = -1 << 63
+		maxInt64 = 1<<63 - 1
+	)
+
+	lower := int64(minInt64)
+	if now > minInt64+window {
+		lower = now - window
 	}
 
-	return v
+	upper := int64(maxInt64)
+	if now < maxInt64-window {
+		upper = now + window
+	}
+
+	return timestamp >= lower && timestamp <= upper
 }
 
 // firstLine returns the first non-empty line, trimmed to a stable title.
@@ -292,7 +304,8 @@ func (a *ireApp) verifyIngestSignature(w http.ResponseWriter, r *http.Request, p
 	signer := a.signer(a.config.IngestSecret)
 
 	if timestamp := strings.TrimSpace(r.Header.Get("X-Ari-Timestamp")); timestamp != "" {
-		if seconds, err := strconv.ParseInt(timestamp, 10, 64); err != nil || absInt64(a.now().Unix()-seconds) > signatureWindow {
+		seconds, err := strconv.ParseInt(timestamp, 10, 64)
+		if err != nil || !timestampWithinWindow(a.now().Unix(), seconds) {
 			app.WriteErrorCode(w, http.StatusUnauthorized, "bad_signature", "timestamp is invalid or stale")
 			return false
 		}

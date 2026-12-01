@@ -1169,6 +1169,16 @@ func TestTimestampSignature(t *testing.T) {
 	}); stale.Code != http.StatusUnauthorized {
 		t.Fatalf("stale timestamp = %d: %s", stale.Code, stale.Body.String())
 	}
+
+	for _, extreme := range []string{"-9223372036854775808", "9223372036854775807"} {
+		message := append([]byte(extreme+"."), body...)
+		if invalid := do(t, application, http.MethodPost, "/api/ingest/half-life", body, nil, map[string]string{
+			"X-Ari-Timestamp": extreme,
+			"X-Ari-Signature": hmacHex("test-ingest", message),
+		}); invalid.Code != http.StatusUnauthorized {
+			t.Errorf("extreme timestamp %s = %d: %s", extreme, invalid.Code, invalid.Body.String())
+		}
+	}
 }
 
 // TestWithdrawIsIdempotent covers the Ari withdraw path.

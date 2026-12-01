@@ -161,10 +161,6 @@ func TestIngestScalars(t *testing.T) {
 	if stringValue(nil) != "" {
 		t.Error("stringValue(nil) should be empty")
 	}
-
-	if absInt64(-3) != 3 || absInt64(3) != 3 {
-		t.Error("absInt64 mismatch")
-	}
 }
 
 // TestLocalCheckHelpers covers the offline check scalars.
